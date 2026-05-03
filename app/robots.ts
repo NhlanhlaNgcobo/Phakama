@@ -7,6 +7,6 @@ export default function robots(): MetadataRoute.Robots {
       allow: '/',
       disallow: ['/dashboard', '/account', '/generations', '/api/'],
     },
-    sitemap: 'https://phakama.co.za/sitemap.xml',
+    sitemap: 'https://zivuse.co.za/sitemap.xml',
   }
 }

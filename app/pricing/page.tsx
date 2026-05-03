@@ -1,324 +1,137 @@
 'use client'
 
-import { useState } from 'react'
-import { Check, X, CreditCard, ShieldCheck } from 'lucide-react'
+import Link from 'next/link'
 import { useRouter } from 'next/navigation'
-import Image from 'next/image'
-import type { Plan } from '@/lib/supabase/types'
+import { useState } from 'react'
+import type { Plan } from '@/lib/domain'
 
-type PaymentMethod = 'payfast' | 'stripe'
-
-interface PlanDef {
+const plans: Array<{
   id: Plan
   name: string
-  priceZAR: number
-  priceUSD: number
-  isPopular?: boolean
-  features: { inc: boolean; text: string }[]
-}
-
-const PLANS: PlanDef[] = [
+  price: string
+  description: string
+  features: string[]
+  accent?: string
+}> = [
   {
     id: 'free',
     name: 'Free',
-    priceZAR: 0,
-    priceUSD: 0,
-    features: [
-      { inc: true, text: '3 resumes + 3 cover letters per run' },
-      { inc: true, text: '1 generation per month' },
-      { inc: true, text: 'Watermarked documents' },
-      { inc: false, text: 'Job spreadsheet' },
-      { inc: false, text: 'Premium AI models' },
-    ]
+    price: 'R0',
+    description: 'A clean starting point for validating the workflow with one monthly generation.',
+    features: ['1 monthly generation', 'Upload or build one base CV', 'Download one packaged application ZIP'],
   },
   {
     id: 'starter',
     name: 'Starter',
-    priceZAR: 79,
-    priceUSD: 5,
-    features: [
-      { inc: true, text: '5 resumes + 5 cover letters per run' },
-      { inc: true, text: '5 generations per month' },
-      { inc: true, text: 'Clean documents, no watermark' },
-      { inc: true, text: 'Job spreadsheet included' },
-      { inc: false, text: 'Premium AI models' },
-    ]
+    price: 'R79',
+    description: 'For active job seekers managing several role batches through one organized workspace.',
+    features: ['5 monthly generations', 'Role-specific application packs', 'PayFast billing and durable downloads'],
+    accent: 'ring-2 ring-[var(--brand-blue)]',
   },
   {
     id: 'pro',
     name: 'Pro',
-    priceZAR: 149,
-    priceUSD: 9,
-    isPopular: true,
-    features: [
-      { inc: true, text: '10 resumes + cover letters per run' },
-      { inc: true, text: 'Unlimited generations' },
-      { inc: true, text: 'Full job spreadsheet with apply links' },
-      { inc: true, text: 'Claude Sonnet AI (fast, high quality)' },
-      { inc: true, text: 'Priority processing' },
-      { inc: false, text: 'Claude Opus AI' },
-    ]
+    price: 'R149',
+    description: 'Higher monthly volume for serious search periods and more premium generation usage.',
+    features: ['25 monthly generations', 'Premium model tier', 'Priority-ready workflow for heavier use'],
   },
-  {
-    id: 'career_boost',
-    name: 'Career Boost',
-    priceZAR: 249,
-    priceUSD: 14,
-    features: [
-      { inc: true, text: 'Everything in Pro' },
-      { inc: true, text: 'Claude Opus AI (premium quality)' },
-      { inc: true, text: 'Interview prep notes per role' },
-      { inc: true, text: 'LinkedIn profile tips' },
-      { inc: false, text: 'White-label option' },
-    ]
-  },
-  {
-    id: 'agency',
-    name: 'Agency',
-    priceZAR: 799,
-    priceUSD: 45,
-    features: [
-      { inc: true, text: '5 user seats' },
-      { inc: true, text: 'Unlimited generations per seat' },
-      { inc: true, text: 'White-label option' },
-      { inc: true, text: 'Dedicated support' },
-      { inc: true, text: 'Custom templates API' },
-    ]
-  }
-]
+] as const
 
 export default function PricingPage() {
   const router = useRouter()
-  const [method, setMethod] = useState<PaymentMethod>('payfast')
   const [loadingPlan, setLoadingPlan] = useState<Plan | null>(null)
+  const [error, setError] = useState<string | null>(null)
 
-  const handleSubscribe = async (plan: Plan) => {
+  async function handleCheckout(plan: Plan) {
     if (plan === 'free') {
-      router.push('/dashboard')
+      router.push('/auth/signup')
       return
     }
 
-    setLoadingPlan(plan)
-    
     try {
-      if (method === 'payfast') {
-        const res = await fetch('/api/payfast', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ plan })
-        })
-        const data = await res.json()
-        if (data.url) {
-          window.location.href = data.url
-        }
-      } else {
-        const res = await fetch('/api/stripe', {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ plan })
-        })
-        const data = await res.json()
-        if (data.url) {
-          window.location.href = data.url
-        }
+      setLoadingPlan(plan)
+      setError(null)
+      const response = await fetch('/api/payfast/checkout', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan }),
+      })
+      const data = (await response.json()) as { error?: string; url?: string }
+      if (!response.ok || !data.url) {
+        throw new Error(data.error || 'Unable to start checkout.')
       }
-    } catch (err) {
-      console.error('Checkout error:', err)
-      alert('Failed to initiate checkout. Please try again.')
+      window.location.href = data.url
+    } catch (checkoutError) {
+      setError(checkoutError instanceof Error ? checkoutError.message : 'Checkout failed.')
       setLoadingPlan(null)
     }
   }
 
-  const isZar = method === 'payfast'
-  const currency = isZar ? 'R' : '$'
-  
   return (
-    <div className="pricing-bg">
-      <div className="container">
-        
-        <div className="header">
-          <h1 className="title">Select your Phakama Plan</h1>
-          <p className="subtitle">
-            Flexible pricing for job seekers everywhere.
-            Upgrades take effect immediately.
+    <div className="min-h-screen px-6 py-10">
+      <div className="mx-auto max-w-7xl space-y-8">
+        <section className="glass-panel rounded-[32px] px-8 py-10 text-center">
+          <p className="text-xs font-semibold uppercase tracking-[0.25em] text-[var(--brand-blue)]">Zivuse pricing</p>
+          <h1 className="mx-auto mt-3 max-w-4xl text-5xl font-semibold text-[var(--foreground)]">Simple plan choices for a focused, professional application workflow.</h1>
+          <p className="mx-auto mt-5 max-w-3xl text-lg leading-8 text-[var(--muted-foreground)]">
+            Use the free plan to validate the workflow, then move into a monthly plan that matches how actively you are applying. Billing runs through PayFast.
           </p>
+        </section>
 
-          <div className="toggle-group">
-            <button 
-              className={`toggle-btn ${method === 'payfast' ? 'active' : ''}`}
-              onClick={() => setMethod('payfast')}
-            >
-              <Image src="https://cdn.payfast.co.za/site/assets/images/payfast-logo.svg" alt="PayFast" width={80} height={20} loading="lazy" style={{ filter: method !== 'payfast' ? 'grayscale(100%)' : 'none' }} />
-              <span>(ZAR)</span>
-            </button>
-            <button 
-              className={`toggle-btn ${method === 'stripe' ? 'active' : ''}`}
-              onClick={() => setMethod('stripe')}
-            >
-              <CreditCard size={20} />
-              <span>Stripe (USD)</span>
-            </button>
-          </div>
-        </div>
+        {error ? <p className="mx-auto max-w-2xl rounded-2xl bg-[var(--error-soft)] px-4 py-3 text-center text-sm text-[var(--error)]">{error}</p> : null}
 
-        <div className="cards-grid">
-          {PLANS.map((plan) => {
-            const price = isZar ? plan.priceZAR : plan.priceUSD
-            
-            return (
-              <div key={plan.id} className={`pricing-card ${plan.isPopular ? 'popular' : ''}`}>
-                {plan.isPopular && <div className="badge">Most Popular</div>}
-                <div className="card-top">
-                  <h3 className="plan-name">{plan.name}</h3>
-                  <div className="price-wrap">
-                    <span className="currency">{currency}</span>
-                    <span className="price">{price}</span>
-                    <span className="period">/mo</span>
-                  </div>
+        <section className="grid gap-6 xl:grid-cols-3">
+          {plans.map((plan) => (
+            <section key={plan.id} className={`glass-panel rounded-[32px] px-8 py-8 ${plan.accent || ''}`}>
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <p className="text-xs font-semibold uppercase tracking-[0.18em] text-[var(--brand-blue)]">{plan.name}</p>
+                  <p className="mt-4 text-5xl font-semibold text-[var(--foreground)]">
+                    {plan.price}
+                    <span className="ml-2 text-lg font-medium text-[var(--muted-foreground)]">/month</span>
+                  </p>
                 </div>
-
-                <ul className="features">
-                  {plan.features.map((ft, i) => (
-                    <li key={i} className={ft.inc ? 'inc' : 'exc'}>
-                      {ft.inc ? <Check size={18} className="icon-check" /> : <X size={18} className="icon-x" />}
-                      {ft.text}
-                    </li>
-                  ))}
-                </ul>
-
-                <button 
-                  className={`subscribe-btn ${plan.isPopular ? 'btn-pop' : 'btn-std'} ${plan.id === 'free' ? 'btn-free' : ''}`}
-                  onClick={() => handleSubscribe(plan.id)}
-                  disabled={!!loadingPlan}
-                >
-                  {loadingPlan === plan.id ? 'Redirecting...' : plan.id === 'free' ? 'Get Started Free' : 'Subscribe'}
-                </button>
+                {plan.id === 'starter' ? (
+                  <span className="rounded-full bg-[var(--brand-blue-soft)] px-3 py-2 text-xs font-semibold uppercase tracking-[0.16em] text-[var(--brand-blue)]">
+                    Most balanced
+                  </span>
+                ) : null}
               </div>
-            )
-          })}
-        </div>
-        
-        <div className="trust-banner">
-          <ShieldCheck size={20} className="trust-icon" />
-          <span>Secure AES-256 encrypted payments. You can cancel at any time.</span>
-        </div>
+
+              <p className="mt-5 text-sm leading-7 text-[var(--muted-foreground)]">{plan.description}</p>
+
+              <ul className="mt-6 space-y-3">
+                {plan.features.map((feature) => (
+                  <li key={feature} className="rounded-2xl border border-[var(--border)] bg-white px-4 py-3 text-sm text-[var(--foreground)]">
+                    {feature}
+                  </li>
+                ))}
+              </ul>
+
+              <button
+                className="mt-8 w-full rounded-full bg-[var(--brand-ink)] px-4 py-3 text-sm font-semibold text-white transition hover:bg-[var(--brand-navy)] disabled:opacity-60"
+                disabled={loadingPlan !== null}
+                onClick={() => handleCheckout(plan.id)}
+                type="button"
+              >
+                {loadingPlan === plan.id ? 'Redirecting...' : plan.id === 'free' ? 'Start free' : `Choose ${plan.name}`}
+              </button>
+            </section>
+          ))}
+        </section>
+
+        <section className="glass-panel grid gap-5 rounded-[32px] px-8 py-8 lg:grid-cols-[1fr_auto] lg:items-center">
+          <div>
+            <p className="text-xs font-semibold uppercase tracking-[0.22em] text-[var(--brand-blue)]">Need more context first?</p>
+            <p className="mt-3 text-base leading-8 text-[var(--muted-foreground)]">
+              You can create an account, complete onboarding, and move through the free workflow before choosing a paid plan.
+            </p>
+          </div>
+          <Link className="rounded-full border border-[var(--border-strong)] bg-white px-5 py-3 text-sm font-semibold text-[var(--foreground)]" href="/auth/signup">
+            Create your workspace
+          </Link>
+        </section>
       </div>
-
-      <PricingStyles />
     </div>
-  )
-}
-
-function PricingStyles() {
-  return (
-    <style suppressHydrationWarning dangerouslySetInnerHTML={{ __html: `
-      * { box-sizing: border-box; }
-      body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: #f8fafc; }
-      
-      .pricing-bg {
-        padding: 4rem 1rem 6rem;
-        min-height: 100vh;
-      }
-      .container {
-        max-width: 1300px; margin: 0 auto;
-      }
-      
-      .header {
-        text-align: center; margin-bottom: 4rem;
-      }
-      .title { font-size: 2.5rem; font-weight: 800; color: #1B4F72; margin: 0 0 1rem; }
-      .subtitle { font-size: 1.15rem; color: #64748b; max-width: 600px; margin: 0 auto 2.5rem; }
-
-      .toggle-group {
-        display: inline-flex; background: #fff; border: 1.5px solid #e2e8f0;
-        border-radius: 99px; padding: 0.35rem; gap: 0.35rem; box-shadow: 0 4px 6px -1px rgba(0,0,0,0.05);
-      }
-      .toggle-btn {
-        display: flex; align-items: center; justify-content: center; gap: 0.5rem;
-        padding: 0.75rem 1.5rem; border-radius: 99px; border: none; background: transparent;
-        font-size: 0.95rem; font-weight: 700; color: #64748b; cursor: pointer; transition: all 0.2s;
-      }
-      .toggle-btn:hover:not(.active) { color: #334155; background: #f1f5f9; }
-      .toggle-btn.active { background: #e8f4f9; color: #1B4F72; box-shadow: 0 2px 4px rgba(27,79,114,0.1); }
-      .toggle-btn img { margin-right: 0.25rem; transition: filter 0.2s; }
-
-      .cards-grid {
-        display: grid;
-        grid-template-columns: repeat(5, 1fr);
-        gap: 1.5rem;
-        align-items: stretch;
-      }
-
-      @media (max-width: 1200px) {
-        .cards-grid { grid-template-columns: repeat(3, 1fr); }
-      }
-      @media (max-width: 900px) {
-        .cards-grid { grid-template-columns: repeat(2, 1fr); }
-      }
-      @media (max-width: 600px) {
-        .cards-grid { grid-template-columns: 1fr; }
-      }
-
-      .pricing-card {
-        background: #fff; border-radius: 1.5rem; border: 1.5px solid #e2e8f0;
-        padding: 2.25rem 1.75rem; display: flex; flex-direction: column;
-        position: relative; transition: all 0.3s;
-        box-shadow: 0 4px 6px -1px rgba(0,0,0,0.02);
-      }
-      .pricing-card:hover { transform: translateY(-4px); box-shadow: 0 15px 30px -5px rgba(0,0,0,0.08); border-color: #cbd5e1; }
-      
-      .pricing-card.popular {
-        border: 2px solid #2E86AB;
-        box-shadow: 0 15px 30px -5px rgba(46,134,171,0.15);
-      }
-      
-      .badge {
-        position: absolute; top: -14px; left: 50%; transform: translateX(-50%);
-        background: linear-gradient(135deg, #2E86AB, #1B4F72); color: #fff;
-        font-size: 0.75rem; font-weight: 800; padding: 0.3rem 1rem;
-        border-radius: 99px; text-transform: uppercase; letter-spacing: 0.05em;
-        white-space: nowrap;
-      }
-
-      .card-top { margin-bottom: 2rem; text-align: left; }
-      .plan-name { font-size: 1.35rem; font-weight: 800; color: #0f172a; margin: 0 0 0.5rem; }
-      
-      .price-wrap { display: flex; align-items: baseline; gap: 0.2rem; }
-      .currency { font-size: 1.25rem; font-weight: 700; color: #334155; }
-      .price { font-size: 2.75rem; font-weight: 800; color: #0f172a; line-height: 1; }
-      .period { font-size: 0.95rem; font-weight: 500; color: #64748b; }
-
-      .features { list-style: none; padding: 0; margin: 0 0 2rem; flex: 1; display: flex; flex-direction: column; gap: 1rem; }
-      .features li { display: flex; align-items: flex-start; gap: 0.75rem; font-size: 0.92rem; line-height: 1.4; }
-      .features .inc { color: #334155; }
-      .features .exc { color: #94a3b8; text-decoration: line-through; }
-      
-      .icon-check { color: #007A4D; flex-shrink: 0; margin-top: 0.1rem; }
-      .icon-x { color: #cbd5e1; flex-shrink: 0; margin-top: 0.1rem; }
-
-      .subscribe-btn {
-        width: 100%; border: none; border-radius: 1rem; padding: 1.1rem;
-        font-size: 1.05rem; font-weight: 700; cursor: pointer; transition: all 0.2s;
-        display: flex; align-items: center; justify-content: center;
-      }
-      
-      .btn-std { background: #f1f5f9; color: #1B4F72; }
-      .btn-std:hover { background: #e2e8f0; }
-
-      .btn-pop { background: linear-gradient(135deg, #2E86AB, #1B4F72); color: #fff; box-shadow: 0 4px 12px rgba(46,134,171,0.3); }
-      .btn-pop:hover { box-shadow: 0 6px 16px rgba(46,134,171,0.4); filter: brightness(1.05); }
-
-      .btn-free { background: #fff; border: 1.5px solid #cbd5e1; color: #475569; }
-      .btn-free:hover { background: #f8fafc; border-color: #94a3b8; }
-
-      .subscribe-btn:disabled { opacity: 0.6; cursor: not-allowed; }
-
-      .trust-banner {
-        margin-top: 4rem; display: flex; align-items: center; justify-content: center;
-        gap: 0.6rem; color: #64748b; font-size: 0.95rem; font-weight: 500;
-        background: #e8f4f9; border: 1px dashed #bae6fd; padding: 1rem; border-radius: 0.85rem; width: fit-content; margin-inline: auto;
-      }
-      .trust-icon { color: #007A4D; }
-    ` }} />
   )
 }
