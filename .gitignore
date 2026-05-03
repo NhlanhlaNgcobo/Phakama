@@ -24,9 +24,13 @@
 npm-debug.log*
 yarn-debug.log*
 yarn-error.log*
+zivuse-dev.out.log
+zivuse-dev.err.log
 
 # local env files
 .env*.local
+.zivuse-local/
+public/generated/
 
 # vercel
 .vercel
